@@ -1,0 +1,46 @@
+<?php
+require_once __DIR__.'/../includes/init.php';
+require_once __DIR__.'/../includes/dashboard_service.php';
+if(!isAdmin()){http_response_code(403);header('Location: ../index.php');exit;}
+$page_title='Tổng quan kinh doanh';
+$days=in_array((int)($_GET['days']??30),[7,30,90],true)?(int)($_GET['days']??30):30;
+$dash=dashboard_data($pdo,$days);$counts=$dash['counts'];
+$colors=['pending'=>'#ddae54','processing'=>'#679baf','shipping'=>'#6c86ba','delivered'=>'#5f9a7c','completed'=>'#14695e','cancelled'=>'#c58484'];
+$nets=array_column($dash['series'],5);$minimum=min(0,...$nets);$maximum=max(1000,...$nets);
+$magnitude=pow(10,floor(log10($maximum)));$maximum=ceil($maximum/$magnitude)*$magnitude;
+$x=static fn(int $i)=>74+$i*850/max(1,count($nets)-1);
+$y=static fn(float $v)=>250-($v-$minimum)/($maximum-$minimum)*222;
+$points=[];foreach($nets as $i=>$net)$points[]=sprintf('%.2F,%.2F',$x($i),$y($net));
+$reportUrl='revenue.php?'.http_build_query(['from'=>$dash['from']->format('Y-m-d'),'to'=>$dash['to']->format('Y-m-d'),'group'=>'day']);
+require __DIR__.'/includes/admin_header.php';
+?>
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/dashboard.css?v=20261121">
+<div class="dashboard">
+<header class="dash-heading"><div><h1>Tổng quan kinh doanh</h1><p><?= $dash['from']->format('d/m/Y') ?> — <?= $dash['to']->format('d/m/Y') ?></p></div><a href="<?= sanitize($reportUrl) ?>" class="btn btn-outline-primary"><i class="fas fa-file-excel me-2" aria-hidden="true"></i>Báo cáo &amp; xuất Excel</a></header>
+<nav class="dash-period" aria-label="Khoảng thống kê"><?php foreach([7,30,90] as $range): ?><a href="?days=<?= $range ?>" <?= $range===$days?'aria-current="page"':'' ?>><?= $range ?> ngày</a><?php endforeach; ?></nav>
+<section class="dash-metrics" aria-label="Chỉ số chính">
+<article class="dash-metric dash-metric-primary"><span>Doanh thu shop</span><strong><?= dashboard_money($dash['revenue']) ?></strong><small><?= $dash['growth']!==null?($dash['growth']>=0?'↑ ':'↓ ').abs($dash['growth']).'% so với '.$days.' ngày trước':($dash['revenue']>0?'Kỳ trước chưa phát sinh doanh thu':'Chưa có đơn đủ điều kiện ghi nhận') ?></small></article>
+<article class="dash-metric"><span>Đơn đặt trong kỳ</span><strong><?= number_format($dash['orders']) ?></strong><small><?= $dash['recognized_orders'] ?> đơn được ghi nhận doanh thu trong kỳ</small></article>
+<article class="dash-metric"><span>Khách hàng</span><strong><?= number_format($counts['customers']) ?></strong><small>Tài khoản khách và người bán</small></article>
+<article class="dash-metric"><span>Sản phẩm của shop</span><strong><?= number_format($counts['products']) ?></strong><small><?= $counts['low_stock'] ?> sắp hết · <?= $counts['out_stock'] ?> hết hàng</small></article>
+</section>
+<div class="dash-charts">
+<section class="dash-panel dash-revenue"><div class="dash-panel-heading"><div><h2>Doanh thu</h2><p>Doanh thu ghi nhận theo ngày · VNĐ</p></div><span class="dash-legend-dot">Doanh thu shop</span></div>
+<div class="dash-chart-wrap"><svg class="dash-line-chart" viewBox="0 0 960 292" role="img" aria-labelledby="revenue-chart-title"><title id="revenue-chart-title">Doanh thu shop <?= $days ?> ngày. Chi tiết từng ngày ở bảng bên dưới.</title><defs><linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#176b60" stop-opacity=".22"/><stop offset="100%" stop-color="#176b60" stop-opacity=".015"/></linearGradient></defs>
+<?php for($i=0;$i<=4;$i++): $v=$minimum+($maximum-$minimum)*$i/4; ?><line x1="74" x2="924" y1="<?= $y($v) ?>" y2="<?= $y($v) ?>" stroke="#e7ede8" stroke-dasharray="4 5"/><text x="61" y="<?= $y($v)+4 ?>" text-anchor="end" class="dash-axis"><?= dashboard_axis($v) ?></text><?php endfor; ?>
+<polygon points="<?= $x(0) ?>,<?= $y($minimum) ?> <?= implode(' ',$points) ?> <?= $x(count($nets)-1) ?>,<?= $y($minimum) ?>" fill="url(#revenue-fill)"/>
+<polyline points="<?= implode(' ',$points) ?>" fill="none" stroke="#176b60" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<?php foreach($dash['series'] as $i=>$row): ?><circle cx="<?= $x($i) ?>" cy="<?= $y($row[5]) ?>" r="<?= $days===7?5:3 ?>" fill="#fff" stroke="#176b60" stroke-width="2"><title><?= date('d/m',strtotime($row[0])) ?> · <?= dashboard_money($row[5]) ?></title></circle><?php if($i===0||$i===count($nets)-1||($i>0&&$i%(max(1,(int)floor($days/6))))===0): ?><text x="<?= $x($i) ?>" y="278" text-anchor="middle" class="dash-axis"><?= date('d/m',strtotime($row[0])) ?></text><?php endif; ?><?php endforeach; ?>
+</svg></div>
+<div class="dash-revenue-summary"><div><span>Tổng tiền thu</span><strong><?= dashboard_money($dash['collected']) ?></strong></div><div><span>Phần người bán</span><strong><?= dashboard_money($dash['seller']) ?></strong></div><div><span>Phí vận chuyển</span><strong><?= dashboard_money($dash['shipping']) ?></strong></div><a href="<?= sanitize($reportUrl) ?>">Xem chi tiết ↗</a></div>
+<details class="dash-data"><summary>Xem số liệu từng ngày</summary><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Ngày</th><th>Đơn ghi nhận</th><th>Doanh thu shop</th></tr></thead><tbody><?php foreach($dash['series'] as $row): ?><tr><td><?= date('d/m/Y',strtotime($row[0])) ?></td><td><?= $row[1] ?></td><td><?= dashboard_money($row[5]) ?></td></tr><?php endforeach; ?></tbody></table></div></details>
+</section>
+<section class="dash-panel"><div class="dash-panel-heading"><div><h2>Trạng thái đơn hàng</h2><p>Các đơn đặt trong kỳ đã chọn</p></div></div><div class="dash-donut"><svg viewBox="0 0 180 180" role="img" aria-label="<?= $dash['orders'] ?> đơn hàng trong kỳ"><circle cx="90" cy="90" r="68" fill="none" stroke="#edf1eb" stroke-width="21"/><?php $offset=0;foreach($dash['states'] as $state=>$n): if(!$n)continue;$share=$n/max(1,$dash['orders'])*100; ?><circle cx="90" cy="90" r="68" pathLength="100" fill="none" stroke="<?= $colors[$state] ?>" stroke-width="21" stroke-dasharray="<?= $share ?> <?= 100-$share ?>" stroke-dashoffset="<?= -$offset ?>" transform="rotate(-90 90 90)"><title><?= order_status_label($state) ?>: <?= $n ?></title></circle><?php $offset+=$share;endforeach; ?><text x="90" y="91" text-anchor="middle" class="dash-donut-number"><?= $dash['orders'] ?></text><text x="90" y="113" text-anchor="middle" class="dash-axis">đơn hàng</text></svg></div>
+<ul class="dash-status-list"><?php foreach($dash['states'] as $state=>$n): ?><li><a href="manage_orders.php?status=<?= $state ?>"><i style="background:<?= $colors[$state] ?>" aria-hidden="true"></i><?= order_status_label($state) ?></a><strong><?= $n ?></strong></li><?php endforeach; ?></ul>
+</section></div>
+<section class="dash-panel dash-tasks"><div><h2>Cần xử lý</h2><p>Công việc đang chờ trên toàn shop</p></div><?php foreach([['manage_orders.php?status=pending',$counts['pending_orders'],'Đơn chờ xác nhận'],['resale.php',$counts['pending_listings'],'Tin chợ chờ duyệt'],['chat.php',$dash['waiting_chats'],'Hội thoại chờ hỗ trợ']] as [$href,$n,$label]): ?><a href="<?= $href ?>"><strong><?= $n ?></strong><span><?= $label ?></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endforeach; ?></section>
+<div class="dash-bottom"><section class="dash-panel"><div class="dash-panel-heading"><div><h2>Đơn hàng gần đây</h2><p>Theo dõi các giao dịch mới nhất</p></div><a href="manage_orders.php">Tất cả đơn ↗</a></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Mã đơn / khách hàng</th><th>Tổng tiền</th><th>Trạng thái</th></tr></thead><tbody><?php if(!$dash['recent']): ?><tr><td colspan="3" class="dash-empty">Chưa có đơn hàng.</td></tr><?php endif; ?><?php foreach($dash['recent'] as $order): ?><tr><td><a class="fw-semibold" href="order_detail.php?id=<?= (int)$order['id'] ?>"><?= sanitize($order['order_code']?:'#'.$order['id']) ?></a><small class="d-block text-muted"><?= sanitize($order['fullname']) ?> · <?= date('d/m H:i',strtotime($order['created_at'])) ?></small></td><td class="text-nowrap"><?= dashboard_money((float)$order['amount']) ?></td><td><span class="dash-status" style="--status-color:<?= $colors[$order['status']]??'#60756a' ?>"><?= order_status_label($order['status']) ?></span><small class="d-block text-muted"><?= order_payment_label($order['payment_status']) ?></small></td></tr><?php endforeach; ?></tbody></table></div></section>
+<section class="dash-panel"><div class="dash-panel-heading"><div><h2>Bán chạy của shop</h2><p>Số lượng trong các đơn đã giao và thu tiền</p></div></div><?php if(!$dash['top']): ?><div class="dash-empty"><i class="fas fa-box-open" aria-hidden="true"></i><p>Chưa có sản phẩm được ghi nhận trong kỳ này.</p></div><?php endif; ?><?php foreach($dash['top'] as $i=>$item): ?><a class="dash-top-product" href="manage_products.php?edit=<?= (int)$item['product_id'] ?>"><span><?= $i+1 ?></span><div><strong><?= sanitize($item['name']) ?></strong><div class="dash-top-track"><i style="width:<?= round($item['quantity']/max(1,$dash['top'][0]['quantity'])*100,1) ?>%"></i></div></div><b><?= (int)$item['quantity'] ?></b></a><?php endforeach; ?></section></div>
+<p class="dash-note">Doanh thu gồm hàng của shop và phí sàn; đã tách tiền người bán và phí vận chuyển. Chưa trừ giá vốn, chi phí vận hành.</p>
+</div>
+<?php require __DIR__.'/includes/admin_footer.php'; ?>

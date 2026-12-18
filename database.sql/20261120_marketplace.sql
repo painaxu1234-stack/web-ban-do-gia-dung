@@ -1,0 +1,13 @@
+-- Additive migration; preserves vouchers, order history, listings and payouts.
+ALTER TABLE resale_listings
+    ADD COLUMN IF NOT EXISTS item_condition VARCHAR(30) NOT NULL DEFAULT 'good',
+    ADD COLUMN IF NOT EXISTS pickup_area VARCHAR(150) NOT NULL DEFAULT 'Liên hệ shop để xác nhận nơi lấy hàng',
+    ADD COLUMN IF NOT EXISTS weight_grams INT UNSIGNED NOT NULL DEFAULT 1000,
+    ADD COLUMN IF NOT EXISTS length_cm SMALLINT UNSIGNED NOT NULL DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS width_cm SMALLINT UNSIGNED NOT NULL DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS height_cm SMALLINT UNSIGNED NOT NULL DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS policy_version VARCHAR(20) NOT NULL DEFAULT 'legacy';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_method VARCHAR(20) NOT NULL DEFAULT 'delivery';
+ALTER TABLE order_items
+    ADD COLUMN IF NOT EXISTS product_name VARCHAR(255) NULL,
+    ADD COLUMN IF NOT EXISTS variant_name VARCHAR(255) NULL;

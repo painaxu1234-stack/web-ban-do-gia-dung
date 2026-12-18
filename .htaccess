@@ -1,0 +1,9 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule ^(?:\.git|\.codex|artifacts|qa-shop-[a-f0-9]+)(?:/|$) - [F,L,NC]
+RewriteRule (?:^|/)[^/]+\.(?:log|backup|bak)$ - [F,L,NC]
+RewriteRule ^(?:README\.md|AGENTS\.md|composer\.(?:json|lock))$ - [F,L]
+RewriteRule ^(?:database\.sql|scripts|vendor|transfer-private)(?:/|$) - [F,L]
+RewriteRule ^web-ban-do-gia-dung(?:/(.*))?$ /web-ban-do-gia-dung/$1 [R=302,L]
+RewriteRule ^pages/tintuc-detail/([a-z0-9-]+)$ pages/tintuc-detail.php?slug=$1 [L,QSA]
+RewriteRule ^tin-tuc/([a-z0-9-]+)$ pages/tintuc-detail.php?slug=$1 [L,QSA]
